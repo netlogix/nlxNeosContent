@@ -9,3 +9,11 @@ services:
     volumes:
       - ./:/var/www/html/custom/plugins/nlxNeosContent
       - /var/www/html/custom/plugins/nlxNeosContent/vendor
+
+  # Analyses the plugin standalone against its own vendor/, like .github/workflows/phpstan.yml.
+  phpstan:
+    image: php:8.2-cli
+    profiles: [tools]
+    working_dir: /app
+    volumes:
+      - ./:/app
