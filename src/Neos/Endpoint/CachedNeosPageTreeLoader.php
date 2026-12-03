@@ -19,6 +19,12 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
     public const CACHE_KEY = 'netlogix_neos_content_neos_page_tree';
     private const CACHE_TTL = 86400;
 
+    /**
+     * A failed load is cached as an empty tree this long, so an unreachable Neos isn't asked again on every
+     * storefront request, while a transient failure doesn't hide all Neos pages for the full TTL.
+     */
+    private const FAILURE_CACHE_TTL = 10;
+
     public function __construct(
         #[AutowireDecorated]
         private AbstractNeosPageTreeLoader $decorated,
@@ -37,12 +43,20 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
                 function (ItemInterface $item) use ($salesChannelId, $languageId) {
                     $item->tag(self::CACHE_KEY);
 
-                    return $this->decorated->load($salesChannelId, $languageId);
-                },
-                self::CACHE_TTL
+                    try {
+                        $item->expiresAfter(self::CACHE_TTL);
+
+                        return $this->decorated->load($salesChannelId, $languageId);
+                    } catch (\Throwable $e) {
+                        $this->logFailure($e, [[$salesChannelId, $languageId]]);
+                        $item->expiresAfter(self::FAILURE_CACHE_TTL);
+
+                        return new NeosPageCollection();
+                    }
+                }
             );
         } catch (\Throwable $e) {
-            $this->logger->error($e);
+            $this->logFailure($e, [[$salesChannelId, $languageId]]);
             return new NeosPageCollection();
         }
     }
@@ -69,7 +83,7 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
         try {
             $fetched = $this->decorated->loadMany($misses);
         } catch (\Throwable $e) {
-            $this->logger->error($e);
+            $this->logFailure($e, $misses);
             $fetched = array_map(
                 static function (array $request): NeosPageTreeLoadResult {
                     [$salesChannelId, $languageId] = $request;
@@ -82,10 +96,7 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
 
         foreach ($fetched as $result) {
             $results[] = $result;
-
-            // A failed fetch's empty tree is only a stand-in for this one response - caching
-            // it would make a transient Neos hiccup look like "no pages here" for a full TTL.
-            if ($result->failed) {
+            if ($result->failed && !$result->cacheFailure) {
                 continue;
             }
 
@@ -93,11 +104,25 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
             $item = $this->cache->getItem($this->cacheKey($result->salesChannelId, $result->languageId));
             $item->set($result->tree);
             $item->tag(self::CACHE_KEY);
-            $item->expiresAfter(self::CACHE_TTL);
+            $item->expiresAfter($result->failed ? self::FAILURE_CACHE_TTL : self::CACHE_TTL);
             $this->cache->save($item);
         }
 
         return $results;
+    }
+
+    /**
+     * @param list<array{0: string, 1: string}> $requests
+     */
+    private function logFailure(\Throwable $e, array $requests): void
+    {
+        $this->logger->error('Loading the Neos page tree failed', [
+            'exception' => $e,
+            'requests' => array_map(
+                static fn (array $request): array => ['salesChannelId' => $request[0], 'languageId' => $request[1]],
+                $requests
+            ),
+        ]);
     }
 
     private function cacheKey(string $salesChannelId, string $languageId): string

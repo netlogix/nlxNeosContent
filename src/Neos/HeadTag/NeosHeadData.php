@@ -21,7 +21,7 @@ readonly final class NeosHeadData
     /**
      * @param HreflangLink[] $hreflangLinks
      * @param array<string> $jsonLdScripts Raw JSON-LD payload strings (script tag content, not yet URL-rewritten).
-     * @param array<string> $remainingHeadData Raw HTML tag strings, already allow-list filtered.
+     * @param array<string> $remainingHeadData HTML tag strings, already allow-list filtered and re-serialized.
      */
     public function __construct(
         private ?string $title,

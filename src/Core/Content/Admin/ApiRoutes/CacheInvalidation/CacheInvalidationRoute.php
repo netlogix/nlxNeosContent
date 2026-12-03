@@ -36,6 +36,7 @@ class CacheInvalidationRoute extends AbstractCacheInvalidationRoute
             $this->cacheInvalidationService->invalidateNeosCmsLayoutCaches([], $context);
             $this->cacheInvalidationService->invalidateNavigationCaches();
             $this->cacheInvalidationService->invalidateNeosPageCaches();
+            $this->cacheInvalidationService->invalidatePluginWideCaches();
             return new JsonResponse(['status' => 'Neos Content Cache invalidated']);
         }
 
@@ -45,6 +46,8 @@ class CacheInvalidationRoute extends AbstractCacheInvalidationRoute
         {
             $this->cacheInvalidationService->invalidateNavigationCaches();
             $this->cacheInvalidationService->invalidateNeosPageCaches($cacheInvalidationDto->getData() ?? []);
+        } elseif ($cacheInvalidationDto->getType() === CacheInvalidationDto::TYPE_PAGES) {
+            $this->cacheInvalidationService->invalidateNeosPageCaches($cacheInvalidationDto->getData());
         }
 
         return new JsonResponse(['status' => 'Neos Content Cache invalidated']);

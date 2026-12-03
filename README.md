@@ -123,13 +123,25 @@ placeholders for the product's options of a property group:
 - `{{ product.propertyPosition.<propertyGroupId> }}` - the position of the option within the sorted options
   of the group, as a percentage (e.g. the 2nd of 3 options becomes `67`, no option becomes `0`)
 
+## Clearing caches
+
+Publishing in Neos only invalidates the layouts and pages it changed. The list of Neos CSS and JS
+resources is not refreshed by a publish, so clear all plugin caches after a Neos deployment that
+changes asset URLs:
+
+```bash
+bin/console nlx-cache:clear
+```
+
+`nlx-cache:clear layouts --id=<UUID>`, `nlx-cache:clear pages --id=<node identifier>` and
+`nlx-cache:clear navigation` clear only those parts.
+
 ## Requirements
 
 - Shopware `>= 6.6.10.4`
 - PHP `^8.2`
 - Composer (for installation with composer)
 - A reachable Neos instance with the required Shopware API integration
-  - `netlogix/neos-shopware >= 0.8.0`; update Neos before this plugin, older versions can no longer log in
   - Registration for Demo possible
 
 ## Installation

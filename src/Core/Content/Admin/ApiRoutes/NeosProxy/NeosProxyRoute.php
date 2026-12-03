@@ -7,6 +7,7 @@ namespace nlxNeosContent\Core\Content\Admin\ApiRoutes\NeosProxy;
 use Lcobucci\JWT\UnencryptedToken;
 use nlxNeosContent\Core\Content\Admin\Dto\NeosLayoutRequestDto;
 use nlxNeosContent\Core\Content\Admin\ValueResolver\NeosTokenValueResolver;
+use nlxNeosContent\HttpClient\NeosClientFactory;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use Shopware\Core\DevOps\Environment\EnvironmentHelper;
@@ -55,6 +56,7 @@ class NeosProxyRoute extends AbstractNeosProxyRoute
             'headers' => [
                 'x-sw-language-id' => $context->getLanguageId(),
             ],
+            'timeout' => NeosClientFactory::PAGE_TREE_TIMEOUT,
         ]);
     }
 
