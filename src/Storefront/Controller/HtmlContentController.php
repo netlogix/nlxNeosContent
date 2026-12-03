@@ -109,7 +109,7 @@ class HtmlContentController extends StorefrontController
         $path = (string) parse_url((string) $request->get('path'), PHP_URL_PATH);
         $contentType = $this->resourceContentType($path);
         if ($contentType === null || !$this->publicFilesystem->fileExists($path)) {
-            return new Response(null, Response::HTTP_NOT_FOUND);
+            return new Response('Resource not found', Response::HTTP_NOT_FOUND);
         }
 
         return new StreamedResponse(function () use ($path) {
