@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace nlxNeosContent\Tests\Unit\Service;
 
 use nlxNeosContent\Error\RequestError\NeosContentFetchException;
+use nlxNeosContent\Neos\DTO\NeosResults\NeosAssetResult;
 use nlxNeosContent\Neos\DTO\NeosResults\NeosContentResult;
 use nlxNeosContent\Neos\DTO\NeosResults\NeosRedirectResult;
 use nlxNeosContent\Service\ConfigService;
 use nlxNeosContent\Service\ContentExchangeService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Content\Cms\Aggregate\CmsBlock\CmsBlockCollection;
 use Shopware\Core\Content\Cms\Aggregate\CmsSection\CmsSectionCollection;
@@ -26,9 +28,11 @@ use Shopware\Core\System\SalesChannel\Aggregate\SalesChannelDomain\SalesChannelD
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Shopware\Core\System\SalesChannel\SalesChannelEntity;
 use Shopware\Storefront\Framework\Routing\RequestTransformer;
+use Symfony\Component\HttpClient\Exception\ClientException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
@@ -67,6 +71,82 @@ class ContentExchangeServiceTest extends TestCase
         }
     }
 
+    public static function traversingPaths(): iterable
+    {
+        yield 'parent segment' => ['../../../robots.txt'];
+        yield 'parent segment in the middle' => ['/blog/../../../robots.txt'];
+        yield 'current segment' => ['/./contact'];
+        yield 'trailing parent segment' => ['/blog/..'];
+        yield 'backslash' => ['/..\\..\\robots.txt'];
+        yield 'invalid UTF-8 (overlong dot)' => ["/\xC0\xAE\xC0\xAE/robots.txt"];
+        yield 'NUL byte' => ["/robots.txt\0.html"];
+        yield 'line feed' => ["/blog\n/contact"];
+        yield 'zero-width space between dots' => ["/.\u{200B}./robots.txt"];
+        yield 'bidi override' => ["/blog\u{202E}txt.stobor"];
+        yield 'fullwidth full stops' => ["/\u{FF0E}\u{FF0E}/robots.txt"];
+        yield 'small full stop' => ["/\u{FE52}/contact"];
+        yield 'one dot leader' => ["/\u{2024}\u{2024}/robots.txt"];
+        yield 'two dot leader' => ["/\u{2025}/robots.txt"];
+        yield 'ellipsis' => ["/\u{2026}/robots.txt"];
+        yield 'fullwidth solidus' => ["/blog\u{FF0F}..\u{FF0F}robots.txt"];
+        yield 'fullwidth reverse solidus' => ["/blog\u{FF3C}robots.txt"];
+        yield 'small reverse solidus' => ["/blog\u{FE68}robots.txt"];
+        yield 'three dots' => ['/.../robots.txt'];
+        yield 'dots with trailing space' => ['/.. /robots.txt'];
+    }
+
+    public static function nonAsciiPaths(): iterable
+    {
+        yield 'umlaut' => ['/über-uns', '%C3%BCber-uns'];
+        yield 'look-alike slash without NFKC mapping' => ["/a\u{2215}b", '%E2%88%95'];
+        yield 'dot inside a segment' => ['/robots.txt', 'robots.txt'];
+        yield 'double-encoded dots' => ['/%2e%2e/robots.txt', '%252e%252e/robots.txt'];
+    }
+
+    #[DataProvider('nonAsciiPaths')]
+    public function testRegularPathsAreNotRejected(string $pathInfo, string $expectedUriPart): void
+    {
+        $this->service(new MockResponse('{}', ['response_headers' => ['content-type' => 'application/json']]))
+            ->fetchCmsSectionsFromNeosByPath($pathInfo, $this->salesChannelContext());
+
+        static::assertStringContainsString($expectedUriPart, $this->requests[0]['url']);
+    }
+
+    #[DataProvider('traversingPaths')]
+    public function testPathTraversalIsRejectedWithoutRequest(string $pathInfo): void
+    {
+        try {
+            $this->service(new MockResponse('{}'))->fetchCmsSectionsFromNeosByPath($pathInfo, $this->salesChannelContext());
+            static::fail('Expected a NotFoundHttpException');
+        } catch (NotFoundHttpException) {
+        }
+
+        static::assertSame([], $this->requests);
+    }
+
+    public function testPathTraversalIsRejectedForFormSubmits(): void
+    {
+        try {
+            $this->service(new MockResponse('{}'))
+                ->submitFormToNeosByPath('/../../form', Request::create('/x', 'POST', ['name' => 'x']), $this->salesChannelContext());
+            static::fail('Expected a NotFoundHttpException');
+        } catch (NotFoundHttpException) {
+        }
+
+        static::assertSame([], $this->requests);
+    }
+
+    public function testPathSegmentsAreEncoded(): void
+    {
+        $this->service(new MockResponse('{}', ['response_headers' => ['content-type' => 'application/json']]))
+            ->fetchCmsSectionsFromNeosByPath('/über uns/a?b#c/..%2F/', $this->salesChannelContext());
+
+        static::assertSame(
+            'https://neos.example/neos/shopware-api/content-by-path/%C3%BCber%20uns/a%3Fb%23c/..%252F',
+            $this->requests[0]['url']
+        );
+    }
+
     public function testNoStoreResponseIsNotCacheable(): void
     {
         $result = $this->service(new MockResponse('{}', [
@@ -96,6 +176,88 @@ class ContentExchangeServiceTest extends TestCase
 
         static::assertInstanceOf(NeosRedirectResult::class, $result);
         static::assertSame('/', $result->getRedirectPathInfo());
+    }
+
+    public static function neosRedirects(): iterable
+    {
+        yield 'relative, content-by-path' => [301, '/neos/shopware-api/content-by-path/new-page', '/new-page'];
+        yield 'absolute Neos host, content-by-path' => [302, 'https://neos.example/neos/shopware-api/content-by-path/blog/new-post', '/blog/new-post'];
+        yield 'plain frontend path' => [301, 'https://neos.example/de/new-page', '/de/new-page'];
+        yield 'external host' => [307, 'https://other.example/landing?x=1', 'https://other.example/landing?x=1'];
+    }
+
+    #[DataProvider('neosRedirects')]
+    public function testRedirectIsRelayedWithItsStatusCode(int $statusCode, string $location, string $expectedPathInfo): void
+    {
+        $result = $this->service(new MockResponse('', [
+            'http_code' => $statusCode,
+            'response_headers' => ['location' => $location],
+        ]))->fetchCmsSectionsFromNeosByPath('/old-page/', $this->salesChannelContext());
+
+        static::assertInstanceOf(NeosRedirectResult::class, $result);
+        static::assertSame($expectedPathInfo, $result->getRedirectPathInfo());
+        static::assertSame($statusCode, $result->getStatusCode());
+    }
+
+    public function testRedirectAfterFormSubmitIsRelayed(): void
+    {
+        $result = $this->service(new MockResponse('', [
+            'http_code' => 303,
+            'response_headers' => ['location' => '/neos/shopware-api/content-by-path/contact/thank-you'],
+        ]))->submitFormToNeosByPath('/contact/', Request::create('/contact/', 'POST', ['name' => 'x']), $this->salesChannelContext());
+
+        static::assertInstanceOf(NeosRedirectResult::class, $result);
+        static::assertSame('/contact/thank-you', $result->getRedirectPathInfo());
+    }
+
+    public static function neosClientErrors(): iterable
+    {
+        yield 'gone (redirect into another dimension)' => [410];
+        yield 'not found' => [404];
+    }
+
+    #[DataProvider('neosClientErrors')]
+    public function testClientErrorIsThrownWithItsStatusCode(int $statusCode): void
+    {
+        $this->expectException(ClientException::class);
+        $this->expectExceptionCode($statusCode);
+
+        $this->service(new MockResponse('', ['http_code' => $statusCode]))
+            ->fetchCmsSectionsFromNeosByPath('/old-page/', $this->salesChannelContext());
+    }
+
+    public static function neosUnavailable(): iterable
+    {
+        yield 'server error' => [new MockResponse('', ['http_code' => 500])];
+        yield 'service unavailable' => [new MockResponse('', ['http_code' => 503])];
+        yield 'connection refused' => [new MockResponse('', ['error' => 'Connection refused'])];
+        yield 'timeout' => [new MockResponse([''])];
+    }
+
+    #[DataProvider('neosUnavailable')]
+    public function testUnavailableNeosBecomesAFetchException(MockResponse $response): void
+    {
+        $this->expectException(NeosContentFetchException::class);
+
+        $this->service($response)->fetchCmsSectionsFromNeosByPath('/page/', $this->salesChannelContext());
+    }
+
+    public function testFailedFormSubmitBecomesAFetchException(): void
+    {
+        $this->expectException(NeosContentFetchException::class);
+
+        $this->service(new MockResponse('', ['http_code' => 502]))
+            ->submitFormToNeosByPath('/contact/', Request::create('https://shop.example/contact', 'POST'), $this->salesChannelContext());
+    }
+
+    public function testNonJsonResponseIsPassedThroughAsAsset(): void
+    {
+        $result = $this->service(new MockResponse('<svg/>', [
+            'response_headers' => ['content-type' => 'image/svg+xml'],
+        ]))->fetchCmsSectionsFromNeosByPath('/file.svg', $this->salesChannelContext());
+
+        static::assertInstanceOf(NeosAssetResult::class, $result);
+        static::assertSame('image/svg+xml', $result->getContentType());
     }
 
     public function testRedirectWithoutPathIsRejected(): void

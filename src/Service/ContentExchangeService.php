@@ -25,6 +25,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpClient\Exception\ClientException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\Multipart\FormDataPart;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
@@ -100,12 +101,9 @@ class ContentExchangeService
         SalesChannelContext $salesChannelContext,
         ?Request $request = null
     ): NeosContentResult|NeosRedirectResult|NeosAssetResult {
-        $response = $this->neosClient->request('GET', $this->buildContentByPathUri($pathInfo, $request), [
+        return $this->requestContentByPath('GET', $this->buildContentByPathUri($pathInfo, $request), [
             'headers' => $this->buildSwHeaders($salesChannelContext, $request),
-            'max_redirects' => 0,
         ]);
-
-        return $this->handleContentByPathResponse($response);
     }
 
     public function submitFormToNeosByPath(string $pathInfo, Request $request, SalesChannelContext $salesChannelContext): NeosContentResult|NeosRedirectResult|NeosAssetResult
@@ -129,13 +127,10 @@ class ContentExchangeService
             $body = $formData->bodyToIterable();
         }
 
-        $response = $this->neosClient->request('POST', $this->buildContentByPathUri($pathInfo, $request), [
+        return $this->requestContentByPath('POST', $this->buildContentByPathUri($pathInfo, $request), [
             'headers' => $headers,
             'body' => $body,
-            'max_redirects' => 0,
         ]);
-
-        return $this->handleContentByPathResponse($response);
     }
 
     private function mapUploadedFiles(array $files): array
@@ -150,6 +145,26 @@ class ContentExchangeService
         }
 
         return $mapped;
+    }
+
+    /**
+     * A 4xx is passed on as ClientException, since callers map it to the matching storefront status (404, 403, 410).
+     * Any other failure means Neos can't deliver right now and is turned into a 503 by NeosExceptionListener.
+     *
+     * @throws ClientException
+     * @throws NeosContentFetchException
+     */
+    private function requestContentByPath(string $method, string $uri, array $options): NeosContentResult|NeosRedirectResult|NeosAssetResult
+    {
+        try {
+            return $this->handleContentByPathResponse(
+                $this->neosClient->request($method, $uri, [...$options, 'max_redirects' => 0])
+            );
+        } catch (ClientException $e) {
+            throw $e;
+        } catch (ExceptionInterface $e) {
+            throw new NeosContentFetchException('Neos could not deliver content by path: ' . $e->getMessage(), 1795703364, $e);
+        }
     }
 
     private function handleContentByPathResponse(ResponseInterface $response): NeosContentResult|NeosRedirectResult|NeosAssetResult
@@ -168,8 +183,6 @@ class ContentExchangeService
         $contentType = $response->getHeaders(false)['content-type'][0] ?? '';
         if (!str_starts_with($contentType, 'application/json')) {
             // Not the CMS-page JSON envelope - e.g. a Neos asset served directly at this path.
-            // NeosContentResultDenormalizer treats invalid JSON as an empty page instead of
-            // throwing, so that can't be relied on to tell the two apart.
             return new NeosAssetResult(content: $content, statusCode: $statusCode, contentType: $contentType);
         }
 
@@ -191,10 +204,42 @@ class ContentExchangeService
 
     private function buildContentByPathUri(string $pathInfo, ?Request $request): string
     {
-        $uri = self::CONTENT_BY_PATH_URI_PREFIX . trim($pathInfo, '/');
+        $path = trim($pathInfo, '/');
+        if (!self::isSafeContentPath($path)) {
+            // The path is left out of the message, it may carry control or bidi characters into logs.
+            throw new NotFoundHttpException('Invalid content path.');
+        }
+
+        $uri = self::CONTENT_BY_PATH_URI_PREFIX . implode('/', array_map(rawurlencode(...), explode('/', $path)));
         $queryString = $request?->getQueryString();
 
         return $queryString !== null && $queryString !== '' ? $uri . '?' . $queryString : $uri;
+    }
+
+    /**
+     * The HTTP client resolves dot segments, which would let the path escape the content-by-path endpoint.
+     * The NFKC form is checked as well, in case anything behind Shopware turns "．．／" into "../".
+     */
+    private static function isSafeContentPath(string $path): bool
+    {
+        // Rejects invalid UTF-8 (preg_match() returns false, e.g. for an overlong "."), control and invisible format characters.
+        if (preg_match('/[\p{Cc}\p{Cf}]/u', $path) !== 0) {
+            return false;
+        }
+
+        foreach ([$path, \Normalizer::normalize($path, \Normalizer::NFKC)] as $candidate) {
+            if (!is_string($candidate) || str_contains($candidate, '\\')) {
+                return false;
+            }
+            foreach (explode('/', $candidate) as $segment) {
+                // Also "..." or ".. ", which some file systems trim to "..".
+                if (preg_match('/^\s*\.[.\s]*$/u', $segment) === 1) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private function buildSwHeaders(SalesChannelContext $salesChannelContext, ?Request $request = null): array

@@ -75,12 +75,12 @@ class PreviewController extends StorefrontController
         SalesChannelContext $salesChannelContext
     ): Response {
         try {
-            return $this->neosPageController->renderPath(
+            return $this->noindex($this->neosPageController->renderPath(
                 $path,
                 $request,
                 $salesChannelContext,
                 navigationExtensionDisabled: !$this->configService->isNavigationExtensionEnabled($salesChannelContext->getSalesChannelId())
-            );
+            ));
         } catch (NoTreeItemFoundException $e) {
             throw $this->createNotFoundException(previous: $e);
         }
@@ -123,27 +123,34 @@ class PreviewController extends StorefrontController
         switch ($pageType) {
             case 'product_detail':
                 $request->attributes->set('productId', $entityId);
-                return $this->loadProductDetailPage(
+                return $this->noindex($this->loadProductDetailPage(
                     $request,
                     $salesChannelContext
-                );
+                ));
             case 'product_list':
                 $request->attributes->set(
                     'navigationId',
                     $entityId !== '' ? $entityId : $salesChannelContext->getSalesChannel()->getNavigationCategoryId()
                 );
-                return $this->loadCategoryPage(
+                return $this->noindex($this->loadCategoryPage(
                     $request,
                     $salesChannelContext
-                );
+                ));
             default:
                 $page = $this->cmsRoute->load($cmsPageId, $request, $salesChannelContext)->getCmsPage();
                 $this->hook(new CmsPageLoadedHook($page, $salesChannelContext));
-                return $this->renderStorefront(
+                return $this->noindex($this->renderStorefront(
                     '@Storefront/storefront/page/content/index.html.twig',
                     ['page' => ['cmsPage' => $page]]
-                );
+                ));
         }
+    }
+
+    private function noindex(Response $response): Response
+    {
+        $response->headers->set('X-Robots-Tag', 'noindex');
+
+        return $response;
     }
 
     private function getPage(string $cmsPageId, Context $context): CmsPageEntity

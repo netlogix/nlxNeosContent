@@ -92,7 +92,8 @@ final readonly class NeosHeadDataFactory
             }
 
             if ($this->matchesAnyRule($parsedTag, $rules)) {
-                $remainingHeadData[] = $rawHeadTag;
+                // The parsed element, not the raw string: further tags in the same string were never checked
+                $remainingHeadData[] = $parsedTag->html;
             }
         }
 

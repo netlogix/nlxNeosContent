@@ -140,10 +140,8 @@ Shopware.Component.register('neos-index', {
         async bootstrapNeosIframe() {
             await this.loadConfig();
 
-            const neosBaseUri = this.neosBaseUri = await this.nlxAsyncService.withRetry(() => this.nlxAsyncService.withTimeout(
-                this.nlxConfigService.getSetting('neosBaseUri'), DEFAULT_TIMEOUT_MS, 'Loading Neos configuration'
-            ));
-            this.inactiveConfiguration = !neosBaseUri;
+            this.neosBaseUri = this.nlxConfigService.getNeosBaseUri();
+            this.inactiveConfiguration = !this.neosBaseUri;
             this.toggleContentScroll(this.inactiveConfiguration);
             if (this.inactiveConfiguration) {
                 this.loadFilloutRegistrationScript();
@@ -159,7 +157,7 @@ Shopware.Component.register('neos-index', {
             }
 
             this.loadNeosIntoIframe();
-            this.registerTokenRefreshListener(loginService, neosBaseUri);
+            this.registerTokenRefreshListener(loginService, this.neosBaseUri);
         },
 
         // Shopware's own refresh timer doesn't run while the tab is frozen or the machine sleeps,
@@ -253,9 +251,7 @@ Shopware.Component.register('neos-index', {
             this.config.apiUrl = api.schemeAndHttpHost;
 
             const currentRoute = this.$router.currentRoute;
-            const neosBaseUri = await this.nlxAsyncService.withRetry(() => this.nlxAsyncService.withTimeout(
-                this.nlxConfigService.getSetting('neosBaseUri'), DEFAULT_TIMEOUT_MS, 'Loading Neos configuration'
-            ));
+            const neosBaseUri = this.nlxConfigService.getNeosBaseUri();
             if (currentRoute._value.name === 'nlx.neos.index') {
                 this.config.neosLoginRoute = this.nlxRoutes.getNeosIndexRoute(neosBaseUri);
             }

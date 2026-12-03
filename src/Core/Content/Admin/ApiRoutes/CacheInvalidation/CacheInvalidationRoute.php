@@ -25,7 +25,7 @@ class CacheInvalidationRoute extends AbstractCacheInvalidationRoute
         return $this;
     }
 
-    #[Route(path: '/api/_action/neos/clear-cache', name: 'api.neos.clear-cache', methods: ['POST'])]
+    #[Route(path: '/api/_action/neos/clear-cache', name: 'api.neos.clear-cache', defaults: ['_acl' => ['neos:edit']], methods: ['POST'])]
     public function load(
         #[MapRequestPayload(acceptFormat: 'json')]
         CacheInvalidationDto $cacheInvalidationDto,
@@ -36,6 +36,7 @@ class CacheInvalidationRoute extends AbstractCacheInvalidationRoute
             $this->cacheInvalidationService->invalidateNeosCmsLayoutCaches([], $context);
             $this->cacheInvalidationService->invalidateNavigationCaches();
             $this->cacheInvalidationService->invalidateNeosPageCaches();
+            $this->cacheInvalidationService->invalidatePluginWideCaches();
             return new JsonResponse(['status' => 'Neos Content Cache invalidated']);
         }
 
@@ -45,6 +46,8 @@ class CacheInvalidationRoute extends AbstractCacheInvalidationRoute
         {
             $this->cacheInvalidationService->invalidateNavigationCaches();
             $this->cacheInvalidationService->invalidateNeosPageCaches($cacheInvalidationDto->getData() ?? []);
+        } elseif ($cacheInvalidationDto->getType() === CacheInvalidationDto::TYPE_PAGES) {
+            $this->cacheInvalidationService->invalidateNeosPageCaches($cacheInvalidationDto->getData());
         }
 
         return new JsonResponse(['status' => 'Neos Content Cache invalidated']);
