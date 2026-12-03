@@ -48,7 +48,7 @@ class ApiRequestContextResolver implements RequestContextResolverInterface
         $privileges = NeosAuthorizationRoleService::getNeosTokenPrivileges();
         $privileges = $source->isAdmin()
             ? $privileges
-            : array_filter($privileges, fn ($p) => $source->isAllowed($p));
+            : array_values(array_filter($privileges, fn ($p) => $source->isAllowed($p)));
 
         $source->setIsAdmin(false);
 

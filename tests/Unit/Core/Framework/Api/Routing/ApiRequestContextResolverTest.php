@@ -84,7 +84,7 @@ class ApiRequestContextResolverTest extends TestCase
     {
         (new ApiRequestContextResolver($this->createMock(RequestContextResolverInterface::class)))->resolve($this->request($source, ['neos']));
 
-        return array_values($source->getPermissions());
+        return $source->getPermissions();
     }
 
     /**
