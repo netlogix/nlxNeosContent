@@ -9,6 +9,8 @@ use nlxNeosContent\Neos\Endpoint\AbstractNeosPageTreeLoader;
 use nlxNeosContent\Neos\Endpoint\CachedNeosPageTreeLoader;
 use nlxNeosContent\Neos\Endpoint\NeosPageTreeLoadResult;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapter;
@@ -79,12 +81,33 @@ class CachedNeosPageTreeLoaderTest extends TestCase
         static::assertCount(1, $this->calls, 'A slow tree must not hide the Neos pages of its domain.');
     }
 
-    private function loader(\Closure $fetch, ?\Closure $loadManyResult = null): CachedNeosPageTreeLoader
+    public function testFailureIsLoggedWithSalesChannelAndLanguage(): void
+    {
+        $logger = new class extends AbstractLogger {
+            public array $records = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->records[] = ['message' => (string) $message, 'context' => $context];
+            }
+        };
+        $loader = $this->loader(fn () => throw new \RuntimeException('Neos is down'), logger: $logger);
+
+        $loader->load('sales-channel', 'language');
+        $loader->loadMany([['sales-channel', 'other-language']]);
+
+        static::assertSame('Loading the Neos page tree failed', $logger->records[0]['message']);
+        static::assertSame([['salesChannelId' => 'sales-channel', 'languageId' => 'language']], $logger->records[0]['context']['requests']);
+        static::assertInstanceOf(\RuntimeException::class, $logger->records[0]['context']['exception']);
+        static::assertSame([['salesChannelId' => 'sales-channel', 'languageId' => 'other-language']], $logger->records[1]['context']['requests']);
+    }
+
+    private function loader(\Closure $fetch, ?\Closure $loadManyResult = null, ?LoggerInterface $logger = null): CachedNeosPageTreeLoader
     {
         return new CachedNeosPageTreeLoader(
             new FakeNeosPageTreeLoader($fetch, $this->calls, $loadManyResult),
             new TagAwareAdapter(new ArrayAdapter(clock: $this->clock)),
-            new NullLogger(),
+            $logger ?? new NullLogger(),
         );
     }
 }

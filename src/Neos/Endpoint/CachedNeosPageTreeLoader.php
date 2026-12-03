@@ -48,7 +48,7 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
 
                         return $this->decorated->load($salesChannelId, $languageId);
                     } catch (\Throwable $e) {
-                        $this->logger->error($e);
+                        $this->logFailure($e, [[$salesChannelId, $languageId]]);
                         $item->expiresAfter(self::FAILURE_CACHE_TTL);
 
                         return new NeosPageCollection();
@@ -56,7 +56,7 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
                 }
             );
         } catch (\Throwable $e) {
-            $this->logger->error($e);
+            $this->logFailure($e, [[$salesChannelId, $languageId]]);
             return new NeosPageCollection();
         }
     }
@@ -83,7 +83,7 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
         try {
             $fetched = $this->decorated->loadMany($misses);
         } catch (\Throwable $e) {
-            $this->logger->error($e);
+            $this->logFailure($e, $misses);
             $fetched = array_map(
                 static function (array $request): NeosPageTreeLoadResult {
                     [$salesChannelId, $languageId] = $request;
@@ -109,6 +109,20 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
         }
 
         return $results;
+    }
+
+    /**
+     * @param list<array{0: string, 1: string}> $requests
+     */
+    private function logFailure(\Throwable $e, array $requests): void
+    {
+        $this->logger->error('Loading the Neos page tree failed', [
+            'exception' => $e,
+            'requests' => array_map(
+                static fn (array $request): array => ['salesChannelId' => $request[0], 'languageId' => $request[1]],
+                $requests
+            ),
+        ]);
     }
 
     private function cacheKey(string $salesChannelId, string $languageId): string
