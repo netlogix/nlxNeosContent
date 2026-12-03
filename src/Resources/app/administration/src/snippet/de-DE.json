@@ -18,7 +18,9 @@
                 "createInNeos": {
                     "buttonText": "Layout in Enterprise Content Platform erstellen",
                     "infoTitle": "Layout bereits vorhanden",
-                    "infoMessage": "Für {layout} ist bereits ein Layout in der Enterprise Content Platform vorhanden. Es kann dieser Kategorie zugewiesen werden."
+                    "infoMessage": "Für {layout} ist bereits ein Layout in der Enterprise Content Platform vorhanden. Es kann dieser Kategorie zugewiesen werden.",
+                    "errorTitle": "Fehler beim Erstellen des Layouts",
+                    "errorMessage": "Das Layout konnte nicht in der Enterprise Content Platform erstellt werden."
                 },
                 "openInNeos": {
                     "buttonText": "In Enterprise Content Platform bearbeiten",
@@ -47,7 +49,9 @@
                 "createInNeos": {
                     "buttonText": "Layout in Enterprise Content Platform erstellen",
                     "infoTitle": "Layout bereits vorhanden",
-                    "infoMessage": "Für {layout} ist bereits ein Layout in der Enterprise Content Platform vorhanden. Es kann diesem Produkt zugewiesen werden."
+                    "infoMessage": "Für {layout} ist bereits ein Layout in der Enterprise Content Platform vorhanden. Es kann diesem Produkt zugewiesen werden.",
+                    "errorTitle": "Fehler beim Erstellen des Layouts",
+                    "errorMessage": "Das Layout konnte nicht in der Enterprise Content Platform erstellt werden."
                 },
                 "openInNeos": {
                     "buttonText": "In Enterprise Content Platform bearbeiten",

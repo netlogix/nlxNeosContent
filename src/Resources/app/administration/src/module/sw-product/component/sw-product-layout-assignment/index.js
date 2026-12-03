@@ -42,7 +42,7 @@ export default {
                 // this should never happen
                 this.createNotificationError({
                     title: this.$tc('sw-product.base.cms.openInNeos.errorTitle'),
-                    message: this.$tc('sw-product.base.cms.createInNeos.errorMessage')
+                    message: this.$tc('sw-product.base.cms.openInNeos.errorMessage')
                 });
                 return;
             }
@@ -78,25 +78,32 @@ export default {
                     pageType: this.cmsPage.type
                 }
             ).then((response) => {
-                if (response.success) {
-                    if (response.data.success) {
-                        this.$router.push({
-                            name: 'nlx.neos.detail',
-                            params: {
-                                cmsPageId: response.data.cmsPageId,
-                                entityId: this.$router.currentRoute.value.params.id,
-                                entityName: 'product',
-                            },
-                        });
-                    } else if (!response.data.success && response.data.foundPresentNode) {
-                        this.createNotificationInfo({
-                            title: this.$tc('sw-product.base.cms.createInNeos.infoTitle'),
-                            message: this.$tc('sw-product.base.cms.createInNeos.infoMessage', {
-                                layout: response.data.entityName
-                            })
-                        });
-                    }
+                if (response.success && response.data.success) {
+                    this.$router.push({
+                        name: 'nlx.neos.detail',
+                        params: {
+                            cmsPageId: response.data.cmsPageId,
+                            entityId: this.$router.currentRoute.value.params.id,
+                            entityName: 'product',
+                        },
+                    });
+                    return;
                 }
+
+                if (response.success && response.data.foundPresentNode) {
+                    this.createNotificationInfo({
+                        title: this.$tc('sw-product.base.cms.createInNeos.infoTitle'),
+                        message: this.$tc('sw-product.base.cms.createInNeos.infoMessage', {
+                            layout: response.data.entityName
+                        })
+                    });
+                    return;
+                }
+
+                this.createNotificationError({
+                    title: this.$tc('sw-product.base.cms.createInNeos.errorTitle'),
+                    message: response.data?.message ?? this.$tc('sw-product.base.cms.createInNeos.errorMessage')
+                });
             }).finally(() => this.isCreatingInNeos = false);
         }
     }
