@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace nlxNeosContent\Storefront\Controller;
 
 use Exception;
+use League\OAuth2\Server\Exception\OAuthServerException;
 use nlxNeosContent\Core\Content\Cms\Aggregate\CmsSection\NeosCmsSectionEntity;
 use nlxNeosContent\Service\ContentExchangeService;
 use nlxNeosContent\Service\ResolverContextService;
@@ -17,6 +18,7 @@ use Shopware\Core\Content\Cms\DataResolver\FieldConfig;
 use Shopware\Core\Content\Cms\DataResolver\FieldConfigCollection;
 use Shopware\Core\Content\Product\ProductDefinition;
 use Shopware\Core\Content\Product\ProductEntity;
+use Shopware\Core\Framework\Api\OAuth\SymfonyBearerTokenValidator;
 use Shopware\Core\Framework\DataAbstractionLayer\Entity;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
@@ -49,6 +51,7 @@ class CmsSectionController extends StorefrontController
         private readonly ContentExchangeService $contentExchangeService,
         private readonly ResolverContextService $resolverContextService,
         private readonly DenormalizerInterface $serializer,
+        private readonly SymfonyBearerTokenValidator $bearerTokenValidator,
     ) {
     }
 
@@ -57,6 +60,14 @@ class CmsSectionController extends StorefrontController
         Request $request,
         SalesChannelContext $context
     ): Response {
+        // Only Neos may render sections here: it sends the Shopware access token of the editor
+        try {
+            // A copy, so the OAuth attributes the validator sets stay out of the storefront request
+            $this->bearerTokenValidator->validateAuthorization(clone $request);
+        } catch (OAuthServerException) {
+            return new Response(null, Response::HTTP_UNAUTHORIZED, ['X-Robots-Tag' => 'noindex']);
+        }
+
         $entityName = $request->get('sw-entity-name');
         $entityId = $request->get('sw-entity-id');
         $sectionData = json_decode($request->getContent(), true);
@@ -170,10 +181,13 @@ class CmsSectionController extends StorefrontController
         $parameters['cmsPage'] = $cmsPage;
         $parameters['page'] = $navigationPage;
 
-        return $this->render(
+        $response = $this->render(
             '@Storefront/storefront/page/content/nlx-neos-cms-section.html.twig',
             $parameters
         );
+        $response->headers->set('X-Robots-Tag', 'noindex');
+
+        return $response;
     }
 
     private function createCriteria(string $entityName, ?string $entityId): Criteria
