@@ -27,14 +27,14 @@ readonly class AdminInfoConfigListener
     public function __invoke(AdminInfoConfigEvent $event): void
     {
         try {
-            $neosBaseUri = $this->configService->getBaseUrl();
+            $neosBaseUri = $this->configService->getBaseUrl() ?: null;
         } catch (NeosUrlNotConfiguredException) {
             // A broken setting must not break the administration, it shows Neos as not configured instead.
-            $neosBaseUri = '';
+            $neosBaseUri = null;
         }
 
         $event->addConfig(self::CONFIG_KEY, [
-            'neosBaseUri' => $neosBaseUri === '' ? null : $neosBaseUri,
+            'neosBaseUri' => $neosBaseUri,
             'navigationExtensionEnabled' => $this->configService->isNavigationExtensionEnabled(),
         ]);
     }

@@ -140,8 +140,8 @@ Shopware.Component.register('neos-index', {
         async bootstrapNeosIframe() {
             await this.loadConfig();
 
-            const neosBaseUri = this.neosBaseUri = this.nlxConfigService.getNeosBaseUri();
-            this.inactiveConfiguration = !neosBaseUri;
+            this.neosBaseUri = this.nlxConfigService.getNeosBaseUri();
+            this.inactiveConfiguration = !this.neosBaseUri;
             this.toggleContentScroll(this.inactiveConfiguration);
             if (this.inactiveConfiguration) {
                 this.loadFilloutRegistrationScript();
@@ -157,7 +157,7 @@ Shopware.Component.register('neos-index', {
             }
 
             this.loadNeosIntoIframe();
-            this.registerTokenRefreshListener(loginService, neosBaseUri);
+            this.registerTokenRefreshListener(loginService, this.neosBaseUri);
         },
 
         // Shopware's own refresh timer doesn't run while the tab is frozen or the machine sleeps,
