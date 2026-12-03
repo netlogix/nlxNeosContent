@@ -43,7 +43,7 @@ export default {
                 // this should never happen
                 this.createNotificationError({
                     title: this.$tc('sw-category.base.cms.openInNeos.errorTitle'),
-                    message: this.$tc('sw-category.base.cms.createInNeos.errorMessage')
+                    message: this.$tc('sw-category.base.cms.openInNeos.errorMessage')
                 })
                 return;
             }
@@ -75,25 +75,32 @@ export default {
                     pageType: this.cmsPage.type
                 }
             ).then((response) => {
-                if (response.success) {
-                    if (response.data.success) {
-                        this.$router.push({
-                            name: 'nlx.neos.detail',
-                            params: {
-                                cmsPageId: response.data.cmsPageId,
-                                entityId: this.category.id,
-                                entityName: 'category',
-                            },
-                        });
-                    } else if (!response.data.success && response.data.foundPresentNode) {
-                        this.createNotificationInfo({
-                            title: this.$tc('sw-category.base.cms.createInNeos.infoTitle'),
-                            message: this.$tc('sw-category.base.cms.createInNeos.infoMessage', {
-                                layout: response.data.entityName
-                            })
-                        });
-                    }
+                if (response.success && response.data.success) {
+                    this.$router.push({
+                        name: 'nlx.neos.detail',
+                        params: {
+                            cmsPageId: response.data.cmsPageId,
+                            entityId: this.category.id,
+                            entityName: 'category',
+                        },
+                    });
+                    return;
                 }
+
+                if (response.success && response.data.foundPresentNode) {
+                    this.createNotificationInfo({
+                        title: this.$tc('sw-category.base.cms.createInNeos.infoTitle'),
+                        message: this.$tc('sw-category.base.cms.createInNeos.infoMessage', {
+                            layout: response.data.entityName
+                        })
+                    });
+                    return;
+                }
+
+                this.createNotificationError({
+                    title: this.$tc('sw-category.base.cms.createInNeos.errorTitle'),
+                    message: response.data?.message ?? this.$tc('sw-category.base.cms.createInNeos.errorMessage')
+                });
             }).finally(() => this.isCreatingInNeos = false);
         },
     },
