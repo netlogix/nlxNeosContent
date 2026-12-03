@@ -46,7 +46,12 @@ final class HeadTagParser
                 $attributes[strtolower($attribute->name)] = $attribute->value;
             }
 
-            return new ParsedHeadTag(strtolower($childNode->tagName), $attributes, $childNode->textContent);
+            return new ParsedHeadTag(
+                strtolower($childNode->tagName),
+                $attributes,
+                $childNode->textContent,
+                (string) $document->saveHTML($childNode),
+            );
         }
 
         return null;
