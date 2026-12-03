@@ -65,7 +65,7 @@ class CmsSectionController extends StorefrontController
             // A copy, so the OAuth attributes the validator sets stay out of the storefront request
             $this->bearerTokenValidator->validateAuthorization(clone $request);
         } catch (OAuthServerException) {
-            return new Response(null, Response::HTTP_UNAUTHORIZED, ['X-Robots-Tag' => 'noindex']);
+            return new Response('A valid Shopware access token is required', Response::HTTP_UNAUTHORIZED, ['X-Robots-Tag' => 'noindex']);
         }
 
         $entityName = $request->get('sw-entity-name');
