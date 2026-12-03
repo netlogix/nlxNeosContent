@@ -14,6 +14,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Serializer\Normalizer\UnwrappingDenormalizer;
 use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Contracts\HttpClient\Exception\TimeoutExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Twig\Error\Error as TwigError;
 
@@ -96,7 +97,14 @@ readonly class NeosPageTreeLoader extends AbstractNeosPageTreeLoader
                 // load()'s single-tree failures are by CachedNeosPageTreeLoader's own catch -
                 // loadMany()'s per-candidate failures never reach that one.
                 $this->logger->error($e, ['salesChannelId' => $salesChannelId, 'languageId' => $languageId]);
-                $results[] = new NeosPageTreeLoadResult($salesChannelId, $languageId, new NeosPageCollection(), failed: true);
+                $results[] = new NeosPageTreeLoadResult(
+                    $salesChannelId,
+                    $languageId,
+                    new NeosPageCollection(),
+                    failed: true,
+                    // Hitting the shortened concurrent timeout only means the tree is slow, not that Neos is down.
+                    cacheFailure: !($concurrent && $e instanceof TimeoutExceptionInterface),
+                );
             }
         }
 

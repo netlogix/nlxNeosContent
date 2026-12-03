@@ -67,10 +67,22 @@ class CachedNeosPageTreeLoaderTest extends TestCase
         static::assertCount(2, $this->calls);
     }
 
-    private function loader(\Closure $fetch): CachedNeosPageTreeLoader
+    public function testFailedLoadManyMarkedAsNotCacheableIsRetried(): void
+    {
+        $loader = $this->loader(
+            fn () => new NeosPageCollection(),
+            fn (array $request) => new NeosPageTreeLoadResult($request[0], $request[1], new NeosPageCollection(), failed: true, cacheFailure: false),
+        );
+
+        static::assertTrue($loader->loadMany([['sales-channel', 'language']])[0]->failed);
+        $loader->load('sales-channel', 'language');
+        static::assertCount(1, $this->calls, 'A slow tree must not hide the Neos pages of its domain.');
+    }
+
+    private function loader(\Closure $fetch, ?\Closure $loadManyResult = null): CachedNeosPageTreeLoader
     {
         return new CachedNeosPageTreeLoader(
-            new FakeNeosPageTreeLoader($fetch, $this->calls),
+            new FakeNeosPageTreeLoader($fetch, $this->calls, $loadManyResult),
             new TagAwareAdapter(new ArrayAdapter(clock: $this->clock)),
             new NullLogger(),
         );
@@ -80,7 +92,7 @@ class CachedNeosPageTreeLoaderTest extends TestCase
 // Named, because anonymous readonly classes need PHP 8.3.
 readonly class FakeNeosPageTreeLoader extends AbstractNeosPageTreeLoader
 {
-    public function __construct(private \Closure $fetch, private \ArrayObject $calls)
+    public function __construct(private \Closure $fetch, private \ArrayObject $calls, private ?\Closure $loadManyResult = null)
     {
     }
 
@@ -93,6 +105,10 @@ readonly class FakeNeosPageTreeLoader extends AbstractNeosPageTreeLoader
 
     function loadMany(array $requests): array
     {
+        if ($this->loadManyResult !== null) {
+            return array_map($this->loadManyResult, $requests);
+        }
+
         return array_map(
             fn (array $request) => new NeosPageTreeLoadResult($request[0], $request[1], $this->load(...$request)),
             $requests

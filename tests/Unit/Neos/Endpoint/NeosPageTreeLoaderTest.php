@@ -36,6 +36,32 @@ class NeosPageTreeLoaderTest extends TestCase
         );
     }
 
+    public function testConcurrentTimeoutIsNotCachedAsFailure(): void
+    {
+        $results = $this->loader(fn () => new MockResponse(['']))
+            ->loadMany([['sales-channel', 'de'], ['sales-channel', 'en']]);
+
+        static::assertTrue($results[0]->failed);
+        static::assertFalse($results[0]->cacheFailure);
+    }
+
+    public function testSingleTimeoutIsCachedAsFailure(): void
+    {
+        $results = $this->loader(fn () => new MockResponse(['']))->loadMany([['sales-channel', 'language']]);
+
+        static::assertTrue($results[0]->failed);
+        static::assertTrue($results[0]->cacheFailure, 'A lone request already had the full timeout, so Neos hangs.');
+    }
+
+    public function testConcurrentConnectionErrorIsCachedAsFailure(): void
+    {
+        $results = $this->loader(fn () => new MockResponse('', ['error' => 'Connection refused']))
+            ->loadMany([['sales-channel', 'de'], ['sales-channel', 'en']]);
+
+        static::assertTrue($results[0]->failed);
+        static::assertTrue($results[0]->cacheFailure);
+    }
+
     private function loader(\Closure $response): NeosPageTreeLoader
     {
         $client = new MockHttpClient(function (string $method, string $url, array $options) use ($response): MockResponse {

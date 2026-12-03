@@ -96,6 +96,9 @@ readonly class CachedNeosPageTreeLoader extends AbstractNeosPageTreeLoader
 
         foreach ($fetched as $result) {
             $results[] = $result;
+            if ($result->failed && !$result->cacheFailure) {
+                continue;
+            }
 
             /** @var ItemInterface $item TagAwareCacheInterface::getItem() is typed via the plain PSR-6 interface */
             $item = $this->cache->getItem($this->cacheKey($result->salesChannelId, $result->languageId));
