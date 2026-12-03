@@ -17,6 +17,24 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 #[Route(defaults: ['_routeScope' => ['storefront']])]
 class HtmlContentController extends StorefrontController
 {
+    private const RESOURCE_CONTENT_TYPES = [
+        'css' => 'text/css',
+        'js' => 'text/javascript',
+        'woff' => 'font/woff',
+        'woff2' => 'font/woff2',
+        'ttf' => 'font/ttf',
+        'otf' => 'font/otf',
+        'eot' => 'application/vnd.ms-fontobject',
+        'png' => 'image/png',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'gif' => 'image/gif',
+        'webp' => 'image/webp',
+        'avif' => 'image/avif',
+        'ico' => 'image/x-icon',
+        'svg' => 'image/svg+xml',
+    ];
+
     /**
      * This controller must only be used to load styles, js and other resources for neos backend rendering.
      * The sole purpose is to be able to provide those resources to neos to allow the best possible
@@ -88,13 +106,13 @@ class HtmlContentController extends StorefrontController
         methods: ['GET'])]
     public function getResource(Request $request): Response
     {
-        $path = $request->get('path');
-        if (!$path) {
-            return new Response(sprintf('Could not find resources for path: "%s"', $path), Response::HTTP_NOT_FOUND);
+        $path = (string) parse_url((string) $request->get('path'), PHP_URL_PATH);
+        $contentType = $this->resourceContentType($path);
+        if ($contentType === null || !$this->publicFilesystem->fileExists($path)) {
+            return new Response(null, Response::HTTP_NOT_FOUND);
         }
 
-        $path = parse_url($path, PHP_URL_PATH);
-        $response = new StreamedResponse(function () use ($path) {
+        return new StreamedResponse(function () use ($path) {
             $resource = $this->publicFilesystem->readStream($path);
             while (!feof($resource)) {
                 echo fread($resource, 8192);
@@ -102,8 +120,23 @@ class HtmlContentController extends StorefrontController
             }
             flush();
         }, headers: [
-            'Content-Type' => $this->publicFilesystem->mimeType($path),
+            'Content-Type' => $contentType,
+            'X-Content-Type-Options' => 'nosniff',
+            // An SVG opened directly must not run scripts under the shop origin
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
         ]);
-        return $response;
+    }
+
+    /**
+     * Only the theme and media files getStyles() links to, and only file types a page loads as styles,
+     * scripts, fonts or images. Everything else in the public filesystem stays unreachable here.
+     */
+    private function resourceContentType(string $path): ?string
+    {
+        if (!preg_match('#^(theme|media)/#', $path) || in_array('..', explode('/', $path), true)) {
+            return null;
+        }
+
+        return self::RESOURCE_CONTENT_TYPES[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? null;
     }
 }
