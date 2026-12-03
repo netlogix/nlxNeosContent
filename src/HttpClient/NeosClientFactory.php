@@ -15,6 +15,12 @@ class NeosClientFactory
      */
     public const TIMEOUT = 5.0;
 
+    /**
+     * The page tree is cached for a day and only loaded on a cache miss, but Neos needs several seconds
+     * to build an uncached one, e.g. right after a publish.
+     */
+    public const PAGE_TREE_TIMEOUT = 15.0;
+
     public function __construct()
     {
     }

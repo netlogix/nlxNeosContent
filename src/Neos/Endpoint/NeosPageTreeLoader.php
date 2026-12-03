@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace nlxNeosContent\Neos\Endpoint;
 
+use nlxNeosContent\HttpClient\NeosClientFactory;
 use nlxNeosContent\Neos\DTO\NeosPageCollection;
 use nlxNeosContent\Service\ConfigService;
 use nlxNeosContent\Service\NeosPageSeoUrlTemplateRenderer;
@@ -23,7 +24,7 @@ readonly class NeosPageTreeLoader extends AbstractNeosPageTreeLoader
      * Bounds a single tree's worst-case latency when fetching SEVERAL concurrently
      * (loadMany() with more than one request) - without it, one slow/cold domain
      * could block the whole batch. A lone request (the common real-storefront-404
-     * fast path) keeps the client's default NeosClientFactory::TIMEOUT, same as load().
+     * fast path) gets NeosClientFactory::PAGE_TREE_TIMEOUT, same as load().
      */
     private const CONCURRENT_REQUEST_TIMEOUT = 3.0;
 
@@ -49,7 +50,8 @@ readonly class NeosPageTreeLoader extends AbstractNeosPageTreeLoader
             'headers' => [
                 'x-sw-sales-channel-id' => $salesChannelId,
                 'x-sw-language-id' => $languageId,
-            ]
+            ],
+            'timeout' => NeosClientFactory::PAGE_TREE_TIMEOUT,
         ]);
 
         $tree = $this->serializer->deserialize($response->getContent(), NeosPageCollection::class, 'json', [
@@ -61,7 +63,8 @@ readonly class NeosPageTreeLoader extends AbstractNeosPageTreeLoader
 
     public function loadMany(array $requests): array
     {
-        $requestOptions = count($requests) > 1 ? ['timeout' => self::CONCURRENT_REQUEST_TIMEOUT] : [];
+        $concurrent = count($requests) > 1;
+        $requestOptions = ['timeout' => $concurrent ? self::CONCURRENT_REQUEST_TIMEOUT : NeosClientFactory::PAGE_TREE_TIMEOUT];
 
         $pending = [];
         foreach ($requests as $request) {
