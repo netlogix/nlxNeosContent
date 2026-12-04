@@ -100,21 +100,27 @@ class AclRoleLifecycleTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, list<string>}>
+     * @return iterable<string, array{roleId: string, expectedPrivileges: list<string>}>
      */
     public static function neosRolesWithTheirPrivileges(): iterable
     {
-        yield 'the Neos-Viewer role' => [self::VIEWER_ROLE_ID, self::VIEWER_PRIVILEGES];
-        yield 'the Neos-Editor role' => [self::EDITOR_ROLE_ID, self::EDITOR_PRIVILEGES];
+        yield 'the Neos-Viewer role' => [
+            'roleId' => self::VIEWER_ROLE_ID,
+            'expectedPrivileges' => self::VIEWER_PRIVILEGES,
+        ];
+        yield 'the Neos-Editor role' => [
+            'roleId' => self::EDITOR_ROLE_ID,
+            'expectedPrivileges' => self::EDITOR_PRIVILEGES,
+        ];
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{roleId: string}>
      */
     public static function neosRoleIds(): iterable
     {
-        yield 'the Neos-Viewer role' => [self::VIEWER_ROLE_ID];
-        yield 'the Neos-Editor role' => [self::EDITOR_ROLE_ID];
+        yield 'the Neos-Viewer role' => ['roleId' => self::VIEWER_ROLE_ID];
+        yield 'the Neos-Editor role' => ['roleId' => self::EDITOR_ROLE_ID];
     }
 
     /**
